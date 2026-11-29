@@ -262,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           .pickImage(source: ImageSource.gallery, imageQuality: 95);
       if (picked != null) origem = File(picked.path);
     } else {
-      final resultado = await FilePicker.platform.pickFiles(
+      final resultado = await FilePicker.pickFiles(
           type: FileType.image, allowMultiple: false);
       final caminho = resultado?.files.single.path;
       if (caminho != null) origem = File(caminho);
