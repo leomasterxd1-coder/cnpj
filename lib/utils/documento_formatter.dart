@@ -29,6 +29,12 @@ String formatCnpj(String? value) {
 
 /// Retorna a IE formatada conforme a UF. Quando a UF não é conhecida ou o
 /// tamanho não é o esperado, devolve a IE como veio (somente normalizada).
+String formatCep(String? value) {
+  final digits = _digitos(value);
+  if (digits.length != 8) return (value ?? '').trim();
+  return _aplicarMascara(digits, '#####-###');
+}
+
 String formatInscricaoEstadual(String? value, String? uf) {
   final original = (value ?? '').trim();
   final digits = _digitos(original);
@@ -124,4 +130,23 @@ String formatInscricaoEstadual(String? value, String? uf) {
       return original;
   }
   return _aplicarMascara(digits, mask);
+}
+
+
+/// Formata valores monetários do CNPJ (ex.: 1234567.89 -> R$ 1.234.567,89).
+String formatCapitalSocial(String? value) {
+  final original = (value ?? '').trim();
+  if (original.isEmpty) return original;
+  var texto = original.replaceAll('R\$', '').trim();
+  if (texto.contains(',')) {
+    texto = texto.replaceAll('.', '').replaceAll(',', '.');
+  } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(texto)) {
+    texto = texto.replaceAll('.', '');
+  }
+  final numero = double.tryParse(texto);
+  if (numero == null) return original;
+  final partes = numero.toStringAsFixed(2).split('.');
+  final inteiro = partes[0].replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
+  return 'R\$ $inteiro,${partes[1]}';
 }

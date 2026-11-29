@@ -77,7 +77,7 @@ RelatorioCnpj montarRelatorio(CnpjResponse d) {
   final enderecoFull = [
     '$endereco, ${est?.numero ?? 'S/N'}',
     if ((est?.complemento ?? '').isNotEmpty) est!.complemento!,
-    '${_v(est?.bairro)} - CEP: ${_v(est?.cep)}',
+    '${_v(est?.bairro)} - CEP: ${_v(formatCep(est?.cep))}',
     '${_v(est?.cidade?.nome)}/${_v(est?.estado?.sigla)}',
   ].join(' - ');
   final tel1 = _tel(est?.ddd1, est?.telefone1);
@@ -118,7 +118,8 @@ RelatorioCnpj montarRelatorio(CnpjResponse d) {
           ItemRelatorio('Nome Fantasia', _v(est?.nomeFantasia)),
           ItemRelatorio('Natureza Jurídica', natureza),
           ItemRelatorio('Porte', _v(d.porte?.descricao)),
-          ItemRelatorio('Capital Social', _v(d.capitalSocial)),
+          ItemRelatorio('Capital Social',
+              _v(formatCapitalSocial(d.capitalSocial))),
           ItemRelatorio('Abertura', _v(est?.dataInicioAtividade)),
           ItemRelatorio('Tipo', _v(est?.tipo)),
           ItemRelatorio('Situação Cadastral', _v(est?.situacaoCadastral)),

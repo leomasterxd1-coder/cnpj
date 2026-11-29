@@ -7,6 +7,18 @@ void main() {
     expect(formatCnpj(null), '');
   });
 
+  test('formata capital social', () {
+    expect(formatCapitalSocial('1234567.89'), 'R\$ 1.234.567,89');
+    expect(formatCapitalSocial('1234567,89'), 'R\$ 1.234.567,89');
+    expect(formatCapitalSocial('1.234.567,89'), 'R\$ 1.234.567,89');
+    expect(formatCapitalSocial(null), '');
+  });
+
+  test('formata CEP', () {
+    expect(formatCep('59607330'), '59607-330');
+    expect(formatCep(null), '');
+  });
+
   test('formata IE por estado', () {
     expect(formatInscricaoEstadual('114814878119', 'SP'),
         '114.814.878.119');

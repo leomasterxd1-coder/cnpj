@@ -147,7 +147,8 @@ class DetailScreen extends StatelessWidget {
               _row('Razão Social', data.razaoSocial),
               _row('Nome Fantasia', est?.nomeFantasia),
               _row('Porte', data.porte?.descricao),
-              _row('Capital Social', data.capitalSocial),
+              _row('Capital Social',
+                  formatCapitalSocial(data.capitalSocial)),
               _row('Abertura', est?.dataInicioAtividade),
               _row('Situação', _statusText(est?.situacaoCadastral),
                   _statusBadge(est?.situacaoCadastral)),
@@ -159,7 +160,7 @@ class DetailScreen extends StatelessWidget {
               _row('Endereço',
                   '${est?.tipoLogradouro ?? ''} ${est?.logradouro ?? ''} ${est?.numero ?? ''}'),
               _row('Bairro', est?.bairro),
-              _row('CEP', est?.cep),
+              _row('CEP', formatCep(est?.cep)),
               _row(
                   'Cidade/UF',
                   '${est?.cidade?.nome ?? ''}/${est?.estado?.sigla ?? ''}'),
@@ -506,7 +507,8 @@ class DetailScreen extends StatelessWidget {
     buf.writeln('*Dados da Empresa*');
     buf.writeln('Fantasia: ${est?.nomeFantasia ?? "-"}');
     buf.writeln('Porte: ${data.porte?.descricao ?? "-"}');
-    buf.writeln('Capital Social: ${data.capitalSocial ?? "-"}');
+    buf.writeln(
+        'Capital Social: ${formatCapitalSocial(data.capitalSocial).isEmpty ? "-" : formatCapitalSocial(data.capitalSocial)}');
     buf.writeln('Abertura: ${est?.dataInicioAtividade ?? "-"}');
     buf.writeln('');
     buf.writeln('*Contato*');
