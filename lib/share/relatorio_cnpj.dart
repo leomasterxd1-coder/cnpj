@@ -269,6 +269,12 @@ Future<String?> gerarPdfRelatorio(CnpjResponse d) async {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(28),
+        pageTheme: pw.PageTheme(
+          buildBackground: (ctx) => pw.FullPage(
+            ignoreMargins: true,
+            child: pw.Container(color: PdfColors.white),
+          ),
+        ),
         build: (_) {
           final widgets = <pw.Widget>[];
           widgets.add(pw.Container(
