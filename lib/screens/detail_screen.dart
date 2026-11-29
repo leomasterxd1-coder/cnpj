@@ -11,10 +11,29 @@ import '../share/relatorio_cnpj.dart';
 import '../core/paleta.dart';
 import '../services/storage_service.dart';
 
-class DetailScreen extends StatelessWidget {
+class DetailScreen extends StatefulWidget {
   final CnpjResponse data;
 
-  DetailScreen({super.key, required this.data});
+  const DetailScreen({super.key, required this.data});
+
+  @override
+  State<DetailScreen> createState() => _DetailScreenState();
+}
+
+class _DetailScreenState extends State<DetailScreen> {
+  CnpjResponse get data => widget.data;
+  String? _logoPath;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarLogo();
+  }
+
+  Future<void> _carregarLogo() async {
+    final path = await StorageService().loadLogoPath();
+    if (mounted) setState(() => _logoPath = path);
+  }
 
   // Cores seguem o tema ativo (claro/escuro)
   late Color bg;
@@ -339,6 +358,7 @@ class DetailScreen extends StatelessWidget {
     final storage = StorageService();
     if (opcao == 'remover') {
       await storage.clearLogoPath();
+      if (mounted) setState(() => _logoPath = null);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Logo removida.')),
@@ -366,6 +386,7 @@ class DetailScreen extends StatelessWidget {
       final destino = File('${dir.path}/logo_empresa$ext');
       await origem.copy(destino.path);
       await storage.saveLogoPath(destino.path);
+      if (mounted) setState(() => _logoPath = destino.path);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -410,14 +431,34 @@ class DetailScreen extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
-          Text(
-            data.razaoSocial ?? 'Empresa Não Informada',
-            style: TextStyle(
-              color: textPrimary,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            ),
-            textAlign: TextAlign.center,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (_logoPath != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.file(
+                    File(_logoPath!),
+                    width: 52,
+                    height: 52,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Flexible(
+                child: Text(
+                  data.razaoSocial ?? 'Empresa Não Informada',
+                  style: TextStyle(
+                    color: textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
           ),
           SizedBox(height: 6),
           Row(
