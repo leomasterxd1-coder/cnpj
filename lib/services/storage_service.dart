@@ -6,6 +6,7 @@ class StorageService {
   static const String _historyKey = 'lista_empresas';
   static const String _favoritesKey = 'lista_favoritos';
   static const int _maxHistory = 10;
+  static const String _logoKey = 'logo_empresa_path';
 
   Future<List<Empresa>> loadHistory() async {
     final prefs = await SharedPreferences.getInstance();
@@ -71,6 +72,26 @@ class StorageService {
       list.insert(0, empresa);
     }
     await saveFavorites(list);
+  }
+
+  Future<String?> loadLogoPath() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString(_logoKey);
+    return (path == null || path.trim().isEmpty) ? null : path;
+  }
+
+  Future<void> saveLogoPath(String path) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (path.trim().isEmpty) {
+      await prefs.remove(_logoKey);
+    } else {
+      await prefs.setString(_logoKey, path);
+    }
+  }
+
+  Future<void> clearLogoPath() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_logoKey);
   }
 
   Future<void> clearFavorites() async {

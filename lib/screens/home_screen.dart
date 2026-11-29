@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf/pdf.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import '../models/cnpj_response.dart';
 import '../utils/documento_formatter.dart';
 import '../models/empresa.dart';
@@ -40,6 +42,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   bool _generatingPdf = false;
   CnpjResponse? _result;
   String? _errorMessage;
+  String? _logoPath;
   bool _isFavorite = false;
   List<Empresa> _recentHistory = [];
 
@@ -47,12 +50,19 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _loadRecentHistory();
+    _carregarLogoSalvo();
   }
 
   @override
   void dispose() {
     _cnpjController.dispose();
     super.dispose();
+  }
+
+  Future<void> _carregarLogoSalvo() async {
+    final path = await _storage.loadLogoPath();
+    if (!mounted) return;
+    setState(() => _logoPath = path);
   }
 
   Future<void> _loadRecentHistory() async {
@@ -181,11 +191,106 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     });
   }
 
+  Future<Uint8List?> _logoBytes() async {
+    final path = _logoPath;
+    if (path == null || path.isEmpty) return null;
+    try {
+      final file = File(path);
+      if (!await file.exists()) return null;
+      return await file.readAsBytes();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _abrirLogoDialog() async {
+    Navigator.pop(context);
+    final opcao = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Logo da empresa',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0A5091))),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined,
+                    color: Color(0xFF0A5091)),
+                title: const Text('Escolher da galeria'),
+                onTap: () => Navigator.pop(ctx, 'galeria'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_outlined,
+                    color: Color(0xFF0A5091)),
+                title: const Text('Escolher de arquivos'),
+                onTap: () => Navigator.pop(ctx, 'arquivos'),
+              ),
+              if (_logoPath != null)
+                ListTile(
+                  leading: const Icon(Icons.delete_outline,
+                      color: Colors.redAccent),
+                  title: const Text('Remover logo',
+                      style: TextStyle(color: Colors.redAccent)),
+                  onTap: () => Navigator.pop(ctx, 'remover'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (opcao == null || !mounted) return;
+    if (opcao == 'remover') {
+      await _storage.clearLogoPath();
+      if (mounted) setState(() => _logoPath = null);
+      return;
+    }
+    File? origem;
+    if (opcao == 'galeria') {
+      final picked = await ImagePicker()
+          .pickImage(source: ImageSource.gallery, imageQuality: 95);
+      if (picked != null) origem = File(picked.path);
+    } else {
+      final resultado = await FilePicker.platform.pickFiles(
+          type: FileType.image, allowMultiple: false);
+      final caminho = resultado?.files.single.path;
+      if (caminho != null) origem = File(caminho);
+    }
+    if (origem == null || !mounted) return;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final extensao = origem.path.contains('.')
+          ? origem.path.substring(origem.path.lastIndexOf('.'))
+          : '.png';
+      final destino = File('${dir.path}/logo_empresa$extensao');
+      await origem.copy(destino.path);
+      await _storage.saveLogoPath(destino.path);
+      if (!mounted) return;
+      setState(() => _logoPath = destino.path);
+      _showSnack('Logo salvo. Ela será usada na imagem e no PDF.');
+    } catch (_) {
+      if (mounted) _showSnack('Não foi possível salvar o logo.');
+    }
+  }
+
+
   Future<void> _shareImage() async {
     if (_result == null) return;
     setState(() { _sharing = true; });
     try {
-      final bytes = await _renderShareImage(_result!);
+      final logo = await _logoBytes();
+      final bytes = await _renderShareImage(_result!, logo);
       if (!mounted) return;
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/cnpj_share.png');
@@ -207,6 +312,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     setState(() { _generatingPdf = true; });
     try {
       final data = _result!;
+      final logoBytes = await _logoBytes();
+      final logo = logoBytes == null ? null : pw.MemoryImage(logoBytes);
 
       final doc = pw.Document();
       doc.addPage(
@@ -224,16 +331,26 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           build: (ctx) => [
             pw.Container(
               width: double.infinity,
-              color: PdfColor.fromInt(0xFF1a5276),
+              color: PdfColor.fromInt(0xFF096CFE),
               padding:
                   const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: pw.Text(
-                'CONSULTA CNPJ - RELATÓRIO DE INSCRIÇÃO',
-                style: pw.TextStyle(
-                  color: PdfColors.white,
-                  fontSize: 14,
-                  fontWeight: pw.FontWeight.bold,
-                ),
+              child: pw.Row(
+                children: [
+                  if (logo != null) ...[
+                    pw.Image(logo, width: 30, height: 30, fit: pw.BoxFit.contain),
+                    pw.SizedBox(width: 8),
+                  ],
+                  pw.Expanded(
+                    child: pw.Text(
+                      'CONSULTA CNPJ - RELATÓRIO DE INSCRIÇÃO',
+                      style: pw.TextStyle(
+                        color: PdfColors.white,
+                        fontSize: 14,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             for (final section in _documentSections(data))
@@ -265,7 +382,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       children: [
         pw.SizedBox(height: 14),
         pw.Container(
-          color: PdfColor.fromInt(0xFF1a5276),
+          color: PdfColor.fromInt(0xFF096CFE),
           padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: pw.Text(
             title.toUpperCase(),
@@ -303,7 +420,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         text,
         style: pw.TextStyle(
           color: label
-              ? PdfColor.fromInt(0xFF1a5276)
+              ? PdfColor.fromInt(0xFF096CFE)
               : PdfColor.fromInt(0xFF000000),
           fontSize: 10,
           fontWeight: label ? pw.FontWeight.bold : pw.FontWeight.normal,
@@ -432,17 +549,26 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         '${two(d.hour)}:${two(d.minute)}';
   }
 
-  Future<Uint8List> _renderShareImage(CnpjResponse data) async {
+  Future<Uint8List> _renderShareImage(
+      CnpjResponse data, Uint8List? logoBytes) async {
     const double scale = 3.0;
     const double width = 1080;
     const double padding = 40;
     const double labelW = 400;
     const Color bg = Color(0xFFFFFFFF);
-    const Color blue = Color(0xFF1a5276);
+    const Color blue = Color(0xFF096CFE);
     const Color borderC = Color(0xFFe0e0e0);
     const Color valueC = Color(0xFF000000);
     const Color footerC = Color(0xFF555555);
-    const Color titleBarC = Color(0xFF1a5276);
+    const Color titleBarC = Color(0xFF096CFE);
+
+    ui.Image? logoImage;
+    if (logoBytes != null && logoBytes.isNotEmpty) {
+      try {
+        final codec = await ui.instantiateImageCodec(logoBytes);
+        logoImage = (await codec.getNextFrame()).image;
+      } catch (_) {}
+    }
 
     TextPainter buildText(String text, TextStyle style, {double? maxWidth}) {
       final t = TextPainter(
@@ -515,10 +641,22 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
 
     canvas.drawRect(Rect.fromLTWH(0, 0, width, titleBarH), Paint()..color = titleBarC);
-    title.paint(
-      canvas,
-      Offset((width - title.width) / 2, (titleBarH - title.height) / 2),
-    );
+    final titleX = logoImage != null
+        ? padding + 80
+        : (width - title.width) / 2;
+    title.paint(canvas, Offset(titleX, (titleBarH - title.height) / 2));
+    if (logoImage != null) {
+      final ratio = logoImage.width / logoImage.height;
+      final h = ratio >= 1 ? 64.0 : 64.0 * ratio;
+      final w = ratio >= 1 ? 64.0 * ratio : 64.0;
+      canvas.drawImageRect(
+        logoImage,
+        Rect.fromLTWH(0, 0, logoImage.width.toDouble(), logoImage.height.toDouble()),
+        Rect.fromLTWH(padding, (titleBarH - h) / 2, w, h),
+        Paint(),
+      );
+      logoImage.dispose();
+    }
 
     double yy = padding + titleBarH + secGap;
     for (final (header, rows) in sectionPainters) {
@@ -916,6 +1054,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               _consultar();
             }
           }),
+          _drawerItem(Icons.image_outlined, 'Logo da empresa',
+              _abrirLogoDialog),
           _drawerItem(Icons.share, 'Compartilhar App', () {
             Navigator.pop(context);
             Share.share('Confira o aplicativo Consulta CNPJ!');
@@ -1108,11 +1248,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 ),
                 contentPadding: const EdgeInsets.symmetric(
                     horizontal: 14, vertical: 14),
-                prefixIcon: Padding(
-                  padding: const EdgeInsets.only(left: 14, right: 8),
-                  child: Icon(Icons.search,
-                      color: textSecondary, size: 20),
-                ),
                 suffixIcon: _cnpjController.text.isNotEmpty
                     ? IconButton(
                         icon: Icon(Icons.close, color: textSecondary, size: 20),
@@ -1402,7 +1537,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     ],
                   ),
                 ),
-                Icon(Icons.content_copy, size: 16, color: theme.textTheme.bodySmall?.color ?? const Color(0xFF94A3B8)),
               ],
             ),
           ),

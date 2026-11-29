@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -7,8 +8,9 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 import '../models/cnpj_response.dart';
 import '../utils/documento_formatter.dart';
+import '../services/storage_service.dart';
 
-const azulReceita = Color(0xFF0A5091);
+const azulReceita = Color(0xFF096CFE);
 const cinzaBorda = Color(0xFFD4D4D4);
 const cinzaRotulo = Color(0xFF808080);
 const textoEscuro = Color(0xFF1A1A1A);
@@ -162,6 +164,18 @@ RelatorioCnpj montarRelatorio(CnpjResponse d) {
   );
 }
 
+Future<Uint8List?> _logoRelatorio() async {
+  try {
+    final path = await StorageService().loadLogoPath();
+    if (path == null || path.isEmpty) return null;
+    final file = File(path);
+    if (!await file.exists()) return null;
+    return await file.readAsBytes();
+  } catch (_) {
+    return null;
+  }
+}
+
 // ---------------- IMAGEM ----------------
 
 TextPainter _tp(String texto, double maxW, double size, Color cor,
@@ -194,6 +208,14 @@ double _alturaCelula(
 Future<String?> gerarImagemRelatorio(CnpjResponse d) async {
   try {
     final rel = montarRelatorio(d);
+    final logoBytes = await _logoRelatorio();
+    ui.Image? logoImage;
+    if (logoBytes != null && logoBytes.isNotEmpty) {
+      try {
+        final codec = await ui.instantiateImageCodec(logoBytes);
+        logoImage = (await codec.getNextFrame()).image;
+      } catch (_) {}
+    }
     const largura = 1080.0;
     const escala = 2.5;
     const pad = 48.0;
@@ -263,6 +285,19 @@ Future<String?> gerarImagemRelatorio(CnpjResponse d) async {
         Rect.fromLTWH(0, 0, largura, 150), Paint()..color = azulReceita);
     texto('CONSULTA CNPJ', 0, 48, largura, 44, Colors.white,
         bold: true, center: true);
+    if (logoImage != null) {
+      final ratio = logoImage.width / logoImage.height;
+      final h = ratio >= 1 ? 64.0 : 64.0 * ratio;
+      final w = ratio >= 1 ? 64.0 * ratio : 64.0;
+      canvas.drawImageRect(
+        logoImage,
+        Rect.fromLTWH(
+            0, 0, logoImage.width.toDouble(), logoImage.height.toDouble()),
+        Rect.fromLTWH(pad, (150 - h) / 2, w, h),
+        Paint(),
+      );
+      logoImage.dispose();
+    }
     y = 150 + 36;
     // nome + cnpj centralizados
     {
@@ -395,7 +430,9 @@ PdfColor _pdf(int v) => PdfColor.fromInt(v);
 Future<String?> gerarPdfRelatorio(CnpjResponse d) async {
   try {
     final rel = montarRelatorio(d);
-    const azul = 0xFF0A5091;
+    final logoBytes = await _logoRelatorio();
+    final logo = logoBytes == null ? null : pw.MemoryImage(logoBytes);
+    const azul = 0xFF096CFE;
     const borda = 0xFFD4D4D4;
     const rotulo = 0xFF808080;
     const escuro = 0xFF1A1A1A;
@@ -433,12 +470,22 @@ Future<String?> gerarPdfRelatorio(CnpjResponse d) async {
             width: double.infinity,
             padding: const pw.EdgeInsets.symmetric(vertical: 12),
             color: _pdf(azul),
-            child: pw.Center(
-              child: pw.Text('CONSULTA CNPJ',
-                  style: pw.TextStyle(
-                      color: PdfColors.white,
-                      fontSize: 18,
-                      fontWeight: pw.FontWeight.bold)),
+            child: pw.Row(
+              children: [
+                if (logo != null) ...[
+                  pw.Image(logo, width: 32, height: 32, fit: pw.BoxFit.contain),
+                  pw.SizedBox(width: 8),
+                ],
+                pw.Expanded(
+                  child: pw.Center(
+                    child: pw.Text('CONSULTA CNPJ',
+                        style: pw.TextStyle(
+                            color: PdfColors.white,
+                            fontSize: 18,
+                            fontWeight: pw.FontWeight.bold)),
+                  ),
+                ),
+              ],
             ),
           ));
           widgets.add(pw.SizedBox(height: 10));
