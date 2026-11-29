@@ -419,9 +419,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       child: pw.Text(
         text,
         style: pw.TextStyle(
-          color: label
-              ? PdfColor.fromInt(0xFF096CFE)
-              : PdfColor.fromInt(0xFF000000),
+          color: PdfColor.fromInt(0xFF000000),
           fontSize: 10,
           fontWeight: label ? pw.FontWeight.bold : pw.FontWeight.normal,
         ),
@@ -598,7 +596,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         final l = buildText(
           r.$1,
           const TextStyle(
-              color: blue, fontSize: 24, fontWeight: FontWeight.bold),
+              color: valueC, fontSize: 24, fontWeight: FontWeight.bold),
           maxWidth: labelW,
         );
         final v = buildText(
