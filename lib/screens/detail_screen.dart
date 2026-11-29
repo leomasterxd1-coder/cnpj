@@ -1,10 +1,15 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import '../models/cnpj_response.dart';
 import '../utils/documento_formatter.dart';
 import '../share/relatorio_cnpj.dart';
 import '../core/paleta.dart';
+import '../services/storage_service.dart';
 
 class DetailScreen extends StatelessWidget {
   final CnpjResponse data;
@@ -285,6 +290,96 @@ class DetailScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _selecionarLogo(BuildContext context) async {
+    final opcao = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Logo da empresa',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0A5091))),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined,
+                    color: Color(0xFF0A5091)),
+                title: const Text('Escolher da galeria'),
+                onTap: () => Navigator.pop(ctx, 'galeria'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_outlined,
+                    color: Color(0xFF0A5091)),
+                title: const Text('Escolher de arquivos'),
+                onTap: () => Navigator.pop(ctx, 'arquivos'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline,
+                    color: Colors.redAccent),
+                title: const Text('Remover logo',
+                    style: TextStyle(color: Colors.redAccent)),
+                onTap: () => Navigator.pop(ctx, 'remover'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (opcao == null || !context.mounted) return;
+    final storage = StorageService();
+    if (opcao == 'remover') {
+      await storage.clearLogoPath();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Logo removida.')),
+        );
+      }
+      return;
+    }
+    File? origem;
+    if (opcao == 'galeria') {
+      final picked = await ImagePicker()
+          .pickImage(source: ImageSource.gallery, imageQuality: 95);
+      if (picked != null) origem = File(picked.path);
+    } else {
+      final resultado = await FilePicker.pickFiles(
+          type: FileType.image, allowMultiple: false);
+      final caminho = resultado?.files.single.path;
+      if (caminho != null) origem = File(caminho);
+    }
+    if (origem == null || !context.mounted) return;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final ext = origem.path.contains('.')
+          ? origem.path.substring(origem.path.lastIndexOf('.'))
+          : '.png';
+      final destino = File('${dir.path}/logo_empresa$ext');
+      await origem.copy(destino.path);
+      await storage.saveLogoPath(destino.path);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Logo salva. Ela será usada na imagem e no PDF.')),
+      );
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar o logo.')),
+        );
+      }
+    }
+  }
+
   Widget _buildHeader(BuildContext context) {
     final cnpj = _cnpjFormat(data.estabelecimento?.cnpj);
     final est = data.estabelecimento;
@@ -300,7 +395,9 @@ class DetailScreen extends StatelessWidget {
       if (est?.tipo != null && est!.tipo!.isNotEmpty)
         _badge(est.tipo!, primary),
     ];
-    return Container(
+    return GestureDetector(
+      onTap: () => _selecionarLogo(context),
+      child: Container(
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [Colors.white, Color(0xFFEFF4FB)],
@@ -361,6 +458,7 @@ class DetailScreen extends StatelessWidget {
             children: badges,
           ),
         ],
+      ),
       ),
     );
   }
