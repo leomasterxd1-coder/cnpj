@@ -9,6 +9,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf/pdf.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:printing/printing.dart';
 import '../models/cnpj_response.dart';
 import '../utils/documento_formatter.dart';
 import '../models/empresa.dart';
@@ -285,12 +286,71 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
 
+  Future<Uint8List> _buildPdfBytes(CnpjResponse data) async {
+    final logoBytes = await _logoBytes();
+    final logo = logoBytes == null ? null : pw.MemoryImage(logoBytes);
+    final doc = pw.Document();
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        footer: (ctx) => pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            'Emitido em ${_formatDate(DateTime.now())} - Consulta CNPJ',
+            style: pw.TextStyle(
+                fontSize: 8, color: PdfColor.fromInt(0xFF555555)),
+          ),
+        ),
+        build: (ctx) => [
+          pw.Container(
+            width: double.infinity,
+            color: PdfColor.fromInt(0xFF096CFE),
+            padding:
+                const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: pw.Row(
+              children: [
+                if (logo != null) ...[
+                  pw.Image(logo,
+                      width: 30, height: 30, fit: pw.BoxFit.contain),
+                  pw.SizedBox(width: 8),
+                ],
+                pw.Expanded(
+                  child: pw.Text(
+                    'CONSULTA CNPJ - RELATÓRIO DE INSCRIÇÃO',
+                    style: pw.TextStyle(
+                      color: PdfColors.white,
+                      fontSize: 14,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final section in _documentSections(data))
+            _pdfSection(section.$1, section.$2),
+          pw.SizedBox(height: 20),
+        ],
+      ),
+    );
+    return doc.save();
+  }
+
+  Future<Uint8List> _rasterizarPdf(Uint8List pdf) async {
+    final paginas = await Printing.raster(pdf, dpi: 220, pages: [0]).toList();
+    if (paginas.isEmpty) throw StateError('PDF sem páginas');
+    return paginas.first.toPng();
+  }
+
   Future<void> _shareImage() async {
     if (_result == null) return;
-    setState(() { _sharing = true; });
+    setState(() {
+      _sharing = true;
+    });
     try {
-      final logo = await _logoBytes();
-      final bytes = await _renderShareImage(_result!, logo);
+      final pdf = await _buildPdfBytes(_result!);
+      final bytes = await _rasterizarPdf(pdf);
       if (!mounted) return;
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/cnpj_share.png');
@@ -303,66 +363,24 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       if (!mounted) return;
       _showSnack('Erro ao gerar imagem. Tente novamente.');
     } finally {
-      if (mounted) setState(() { _sharing = false; });
+      if (mounted) {
+        setState(() {
+          _sharing = false;
+        });
+      }
     }
   }
 
   Future<void> _generatePdf() async {
     if (_result == null) return;
-    setState(() { _generatingPdf = true; });
+    setState(() {
+      _generatingPdf = true;
+    });
     try {
-      final data = _result!;
-      final logoBytes = await _logoBytes();
-      final logo = logoBytes == null ? null : pw.MemoryImage(logoBytes);
-
-      final doc = pw.Document();
-      doc.addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.all(32),
-          footer: (ctx) => pw.Align(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text(
-              'Emitido em ${_formatDate(DateTime.now())} - Consulta CNPJ',
-              style: pw.TextStyle(
-                  fontSize: 8, color: PdfColor.fromInt(0xFF555555)),
-            ),
-          ),
-          build: (ctx) => [
-            pw.Container(
-              width: double.infinity,
-              color: PdfColor.fromInt(0xFF096CFE),
-              padding:
-                  const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: pw.Row(
-                children: [
-                  if (logo != null) ...[
-                    pw.Image(logo, width: 30, height: 30, fit: pw.BoxFit.contain),
-                    pw.SizedBox(width: 8),
-                  ],
-                  pw.Expanded(
-                    child: pw.Text(
-                      'CONSULTA CNPJ - RELATÓRIO DE INSCRIÇÃO',
-                      style: pw.TextStyle(
-                        color: PdfColors.white,
-                        fontSize: 14,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            for (final section in _documentSections(data))
-              _pdfSection(section.$1, section.$2),
-            pw.SizedBox(height: 20),
-          ],
-        ),
-      );
-
+      final bytes = await _buildPdfBytes(_result!);
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/cnpj_report.pdf');
-      await file.writeAsBytes(await doc.save());
+      await file.writeAsBytes(bytes);
       if (!mounted) return;
       await Share.shareXFiles(
         [XFile(file.path)],
@@ -372,7 +390,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       if (!mounted) return;
       _showSnack('Erro ao gerar PDF. Tente novamente.');
     } finally {
-      if (mounted) setState(() { _generatingPdf = false; });
+      if (mounted) {
+        setState(() {
+          _generatingPdf = false;
+        });
+      }
     }
   }
 

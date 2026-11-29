@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/cnpj_response.dart';
 import '../utils/documento_formatter.dart';
@@ -207,216 +208,20 @@ double _alturaCelula(
 
 Future<String?> gerarImagemRelatorio(CnpjResponse d) async {
   try {
-    final rel = montarRelatorio(d);
-    final logoBytes = await _logoRelatorio();
-    ui.Image? logoImage;
-    if (logoBytes != null && logoBytes.isNotEmpty) {
-      try {
-        final codec = await ui.instantiateImageCodec(logoBytes);
-        logoImage = (await codec.getNextFrame()).image;
-      } catch (_) {}
-    }
-    const largura = 1080.0;
-    const escala = 2.5;
-    const pad = 48.0;
-    const largConteudo = largura - pad * 2;
-    const largCol = (largConteudo - 2) / 2;
-    const padCel = 20.0;
-
-    // Pré-medir para calcular altura
-    double altura = 150; // faixa título
-    final nomeTp = _tp(rel.nome, largConteudo, 36, textoEscuro,
-        bold: true, center: true);
-    final cnpjTp = _tp(rel.cnpj, largConteudo, 26, cinzaRotulo, center: true);
-    altura += nomeTp.height + 12 + cnpjTp.height + 48;
-    nomeTp.dispose();
-    cnpjTp.dispose();
-
-    final alturasSecoes = <double>[];
-    for (final secao in rel.secoes) {
-      double h = 72 + 24; // cabeçalho + respiro
-      // grade em pares
-      final grade = List<ItemRelatorio>.from(secao.grade);
-      if (grade.length.isOdd) grade.add(const ItemRelatorio('', ''));
-      for (var i = 0; i < grade.length; i += 2) {
-        final ha = grade[i].rotulo.isEmpty && grade[i].valor.isEmpty
-            ? padCel * 2
-            : _alturaCelula(grade[i], largCol - padCel * 2, padCel);
-        final hb = grade[i + 1].rotulo.isEmpty && grade[i + 1].valor.isEmpty
-            ? padCel * 2
-            : _alturaCelula(grade[i + 1], largCol - padCel * 2, padCel);
-        h += ha > hb ? ha : hb;
-      }
-      if (secao.lista.isNotEmpty) {
-        h += 12;
-        if (secao.subRotuloLista != null) h += 30 + 10;
-        for (final item in secao.lista) {
-          final tp = _tp(item, largConteudo - padCel * 2, 23, textoEscuro);
-          h += tp.height + 12;
-          tp.dispose();
-        }
-        h += 12;
-      }
-      h += 40; // espaço após seção
-      alturasSecoes.add(h);
-      altura += h;
-    }
-    altura += 90; // rodapé
-
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    canvas.scale(escala);
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, largura, altura),
-      Paint()..color = Colors.white,
-    );
-
-    void texto(String t, double x, double y, double maxW, double size,
-        Color cor,
-        {bool bold = false, bool center = false}) {
-      final tp = _tp(t, maxW, size, cor, bold: bold, center: center);
-      tp.paint(canvas, Offset(x, y));
-      tp.dispose();
-    }
-
-    double y = 0;
-    // faixa título
-    canvas.drawRect(
-        Rect.fromLTWH(0, 0, largura, 150), Paint()..color = azulReceita);
-    texto('CONSULTA CNPJ', 0, 48, largura, 44, Colors.white,
-        bold: true, center: true);
-    if (logoImage != null) {
-      final ratio = logoImage.width / logoImage.height;
-      final h = ratio >= 1 ? 64.0 : 64.0 * ratio;
-      final w = ratio >= 1 ? 64.0 * ratio : 64.0;
-      canvas.drawImageRect(
-        logoImage,
-        Rect.fromLTWH(
-            0, 0, logoImage.width.toDouble(), logoImage.height.toDouble()),
-        Rect.fromLTWH(pad, (150 - h) / 2, w, h),
-        Paint(),
-      );
-      logoImage.dispose();
-    }
-    y = 150 + 36;
-    // nome + cnpj centralizados
-    {
-      final n = _tp(rel.nome, largConteudo, 36, textoEscuro,
-          bold: true, center: true);
-      n.paint(canvas, Offset(pad, y));
-      y += n.height + 12;
-      n.dispose();
-      final c = _tp(rel.cnpj, largConteudo, 26, cinzaRotulo, center: true);
-      c.paint(canvas, Offset(pad, y));
-      y += c.height + 48;
-      c.dispose();
-    }
-
-    final tintaBorda = Paint()
-      ..color = cinzaBorda
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-
-    for (var s = 0; s < rel.secoes.length; s++) {
-      final secao = rel.secoes[s];
-      // cabeçalho azul
-      canvas.drawRect(
-          Rect.fromLTWH(pad, y, largConteudo, 72),
-          Paint()..color = azulReceita);
-      texto(secao.titulo, pad + 24, y + 18, largConteudo - 48, 26,
-          Colors.white,
-          bold: true);
-      y += 72;
-      final topoCaixa = y;
-
-      final grade = List<ItemRelatorio>.from(secao.grade);
-      if (grade.length.isOdd) grade.add(const ItemRelatorio('', ''));
-      for (var i = 0; i < grade.length; i += 2) {
-        final a = grade[i];
-        final b = grade[i + 1];
-        final ha = a.rotulo.isEmpty && a.valor.isEmpty
-            ? padCel * 2
-            : _alturaCelula(a, largCol - padCel * 2, padCel);
-        final hb = b.rotulo.isEmpty && b.valor.isEmpty
-            ? padCel * 2
-            : _alturaCelula(b, largCol - padCel * 2, padCel);
-        final hLinha = ha > hb ? ha : hb;
-        if (i > 0) {
-          canvas.drawLine(Offset(pad, y), Offset(pad + largConteudo, y),
-              tintaBorda);
-        }
-        // divisor vertical
-        canvas.drawLine(Offset(pad + largCol + 1, y),
-            Offset(pad + largCol + 1, y + hLinha), tintaBorda);
-        if (a.rotulo.isNotEmpty || a.valor.isNotEmpty) {
-          texto(a.rotulo, pad + padCel, y + padCel, largCol - padCel * 2, 20,
-              cinzaRotulo);
-          final lr = _tp(a.rotulo, largCol - padCel * 2, 20, cinzaRotulo);
-          final ay = y + padCel + lr.height + 8;
-          lr.dispose();
-          texto(a.valor, pad + padCel, ay, largCol - padCel * 2, 24,
-              textoEscuro,
-              bold: true);
-        }
-        if (b.rotulo.isNotEmpty || b.valor.isNotEmpty) {
-          final bx = pad + largCol + 2 + padCel;
-          texto(b.rotulo, bx, y + padCel, largCol - padCel * 2, 20,
-              cinzaRotulo);
-          final lr = _tp(b.rotulo, largCol - padCel * 2, 20, cinzaRotulo);
-          final by = y + padCel + lr.height + 8;
-          lr.dispose();
-          texto(b.valor, bx, by, largCol - padCel * 2, 24, textoEscuro,
-              bold: true);
-        }
-        y += hLinha;
-      }
-
-      if (secao.lista.isNotEmpty) {
-        if (secao.grade.isNotEmpty) {
-          canvas.drawLine(Offset(pad, y), Offset(pad + largConteudo, y),
-              tintaBorda);
-        }
-        y += 12;
-        if (secao.subRotuloLista != null) {
-          texto(secao.subRotuloLista!, pad + padCel, y,
-              largConteudo - padCel * 2, 20, cinzaRotulo);
-          y += 30 + 10;
-        }
-        for (final item in secao.lista) {
-          final tp = _tp(item, largConteudo - padCel * 2, 23, textoEscuro);
-          tp.paint(canvas, Offset(pad + padCel, y));
-          y += tp.height + 12;
-          tp.dispose();
-        }
-        y += 12;
-      }
-
-      // borda externa
-      canvas.drawRect(
-          Rect.fromLTWH(pad, topoCaixa, largConteudo, y - topoCaixa),
-          tintaBorda);
-      y += 40;
-    }
-
-    final agora = DateTime.now();
-    final dataFmt =
-        '${agora.day.toString().padLeft(2, '0')}/${agora.month.toString().padLeft(2, '0')}/${agora.year} ${agora.hour.toString().padLeft(2, '0')}:${agora.minute.toString().padLeft(2, '0')}';
-    texto('Gerado pelo app Consulta CNPJ • $dataFmt', 0, y + 10, largura, 20,
-        cinzaRotulo,
-        center: true);
-
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(
-      (largura * escala).round(),
-      (altura * escala).round(),
-    );
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final pdfPath = await gerarPdfRelatorio(d);
+    if (pdfPath == null) return null;
+    final pdf = await File(pdfPath).readAsBytes();
+    final paginas =
+        await Printing.raster(pdf, dpi: 220, pages: [0]).toList();
+    if (paginas.isEmpty) return null;
+    final png = await paginas.first.toPng();
     final dir =
         Directory('${(await getTemporaryDirectory()).path}/compartilhamento');
     await dir.create(recursive: true);
-    final digitos = rel.cnpj.replaceAll(RegExp(r'\D'), '');
+    final digitos =
+        (d.estabelecimento?.cnpj ?? '').replaceAll(RegExp(r'\D'), '');
     final file = File('${dir.path}/cnpj_$digitos.png');
-    await file.writeAsBytes(bytes!.buffer.asUint8List());
+    await file.writeAsBytes(png);
     return file.path;
   } catch (_) {
     return null;

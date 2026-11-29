@@ -1,7 +1,7 @@
 name: cnpj
 description: "Consulta CNPJ - Consulta de CNPJ gratuita"
 publish_to: 'none'
-version: 4.0.16+16
+version: 4.0.17+17
 
 environment:
   sdk: ^3.10.4
@@ -19,6 +19,7 @@ dependencies:
   flutter_svg: ^2.0.16
   image_picker: ^1.2.3
   file_picker: ^11.0.3
+  printing: ^5.14.3
 
 dev_dependencies:
   flutter_test:
