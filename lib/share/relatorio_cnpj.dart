@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 import '../models/cnpj_response.dart';
+import '../utils/documento_formatter.dart';
 
 const azulReceita = Color(0xFF0A5091);
 const cinzaBorda = Color(0xFFD4D4D4);
@@ -45,11 +46,17 @@ class RelatorioCnpj {
 String _v(String? s) =>
     (s == null || s.trim().isEmpty) ? 'Não informado' : s.trim();
 
-String _cnpjFmt(String? cnpj) {
-  final c = (cnpj ?? '').replaceAll(RegExp(r'\D'), '');
-  if (c.length != 14) return cnpj ?? '';
-  return '${c.substring(0, 2)}.${c.substring(2, 5)}.'
-      '${c.substring(5, 8)}/${c.substring(8, 12)}-${c.substring(12)}';
+String _cnpjFmt(String? cnpj) => formatCnpj(cnpj);
+
+String _inscricoesFmt(List<InscricaoEstadualCompleta>? list) {
+  if (list == null || list.isEmpty) return 'Não informado';
+  return list.map((ie) {
+    final numero =
+        formatInscricaoEstadual(ie.inscricaoEstadual, ie.estado?.sigla);
+    final uf = (ie.estado?.sigla ?? '').trim();
+    final status = ie.ativo == true ? 'Ativo' : 'Inativo';
+    return [numero, if (uf.isNotEmpty) uf, status].join(' • ');
+  }).join('\n');
 }
 
 String _tel(String? ddd, String? numero) {
@@ -104,6 +111,9 @@ RelatorioCnpj montarRelatorio(CnpjResponse d) {
         titulo: 'Identificação',
         grade: [
           ItemRelatorio('CNPJ/CPF', _cnpjFmt(est?.cnpj)),
+          ItemRelatorio(
+              'Inscrição Estadual',
+              _inscricoesFmt(est?.inscricoesEstaduais)),
           ItemRelatorio('Razão Social', _v(d.razaoSocial)),
           ItemRelatorio('Nome Fantasia', _v(est?.nomeFantasia)),
           ItemRelatorio('Natureza Jurídica', natureza),

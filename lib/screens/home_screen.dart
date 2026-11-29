@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf/pdf.dart';
 import '../models/cnpj_response.dart';
+import '../utils/documento_formatter.dart';
 import '../models/empresa.dart';
 import '../core/theme_controller.dart';
 import '../services/cnpj_api_service.dart';
@@ -335,7 +336,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         'Identificação',
         [
           ('Inscrição Estadual', _formatInscricoes(est?.inscricoesEstaduais)),
-          ('CNPJ/CPF', orDash(est?.cnpj)),
+          ('CNPJ/CPF',
+              (est?.cnpj == null || est!.cnpj!.trim().isEmpty)
+                  ? 'Não informado'
+                  : formatCnpj(est.cnpj)),
           ('Razão Social', orDash(data.razaoSocial)),
           ('Nome Fantasia', orDash(est?.nomeFantasia)),
           ('Natureza Jurídica', orDash(data.naturezaJuridica?.descricao)),
@@ -412,13 +416,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   String _formatInscricoes(List<InscricaoEstadualCompleta>? list) {
     if (list == null || list.isEmpty) return 'Não informado';
-    return list
-        .map((ie) => [
-              ie.inscricaoEstadual,
-              ie.estado?.sigla,
-              ie.ativo == true ? 'Ativo' : 'Inativo',
-            ].whereType<String>().join(' - '))
-        .join('\n');
+    return list.map((ie) {
+      final numero =
+          formatInscricaoEstadual(ie.inscricaoEstadual, ie.estado?.sigla);
+      final uf = (ie.estado?.sigla ?? '').trim();
+      final status = ie.ativo == true ? 'Ativo' : 'Inativo';
+      return [numero, if (uf.isNotEmpty) uf, status].join(' - ');
+    }).join('\n');
   }
 
   String _formatDate(DateTime d) {
@@ -1714,7 +1718,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              ie.inscricaoEstadual ?? "-",
+                              formatInscricaoEstadual(
+                                ie.inscricaoEstadual,
+                                ie.estado?.sigla,
+                              ),
                               style: TextStyle(
                                 color: textPrimary,
                                 fontSize: 13,

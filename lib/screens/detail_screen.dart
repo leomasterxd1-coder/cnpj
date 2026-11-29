@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/cnpj_response.dart';
+import '../utils/documento_formatter.dart';
 import '../share/relatorio_cnpj.dart';
 import '../core/paleta.dart';
 
@@ -220,7 +221,10 @@ class DetailScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                ie.inscricaoEstadual ?? "-",
+                                formatInscricaoEstadual(
+                                ie.inscricaoEstadual,
+                                ie.estado?.sigla,
+                              ),
                                 style: TextStyle(
                                     color: textPrimary,
                                     fontSize: 13,
